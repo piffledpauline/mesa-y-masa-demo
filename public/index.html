@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mesa y Masa: Checkout</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 480px; margin: 40px auto; padding: 0 16px; color: #222; }
+    h1 { margin-bottom: 4px; }
+    nav { font-size: 14px; margin-bottom: 16px; }
+    .product { border: 1px solid #ddd; border-radius: 8px; padding: 16px; margin: 16px 0; }
+    label { font-size: 14px; }
+    select { font-size: 14px; padding: 4px; }
+    #status { margin-top: 16px; font-weight: 600; }
+  </style>
+  <!-- Load Flow only from Checkout.com's own domain (required for PCI compliance) -->
+  <script src="https://checkout-web-components.checkout.com/index.js"></script>
+</head>
+<body>
+  <h1>Mesa y Masa</h1>
+  <nav><a href="/">Checkout</a> · <a href="/orders.html">Order system</a></nav>
+
+  <label for="country">Shipping to:</label>
+  <select id="country">
+    <option value="ES">Spain</option>
+    <option value="PT">Portugal</option>
+    <option value="FR">France</option>
+  </select>
+
+  <div class="product">
+    <strong>Pasta machine, Classic</strong><br />
+    EUR 49.99
+  </div>
+
+  <!-- Flow mounts the payment form here, on our own page (no redirect) -->
+  <div id="flow-container"></div>
+  <div id="status"></div>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const countryEl = document.getElementById('country');
+    const params = new URLSearchParams(window.location.search);
+    const country = params.get('country') || 'ES';
+    countryEl.value = country;
+
+    // Changing country starts a fresh checkout for that market
+    countryEl.addEventListener('change', () => {
+      window.location.search = `?country=${countryEl.value}`;
+    });
+
+    async function start() {
+      const { publicKey } = await fetch('/config').then(r => r.json());
+
+      // 1. Ask our server to create a payment session for this order and market
+      const res = await fetch('/create-payment-session', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ country }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        statusEl.textContent = 'Could not start checkout. See the server terminal for details.';
+        return;
+      }
+
+      // 2. Start Flow with the session and our PUBLIC key
+      const checkout = await CheckoutWebComponents({
+        publicKey,
+        environment: 'sandbox',
+        locale: 'en-GB',
+        paymentSession: data.paymentSession,
+        onPaymentCompleted: async (_component, paymentResponse) => {
+          // 3. Confirm the result with our server before showing it
+          const result = await fetch(`/payments/${paymentResponse.id}`).then(r => r.json());
+          statusEl.textContent = result.approved
+            ? `Payment approved. Order ${data.orderId} is Paid.`
+            : `Payment not approved (${result.status}).`;
+        },
+        onError: (_component, error) => {
+          console.error(error);
+          statusEl.textContent = `Payment not completed. Order ${data.orderId} stays Not paid. See the order system for the reason.`;
+        },
+      });
+
+      checkout.create('flow').mount('#flow-container');
+    }
+
+    start();
+  </script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <title>Mesa y Masa: Payment result</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 480px; margin: 40px auto; padding: 0 16px; }
+  </style>
+</head>
+<body>
+  <h1>Mesa y Masa</h1>
+  <p id="result">Checking your payment...</p>
+  <p><a href="/">Back to checkout</a> · <a href="/orders.html">Order system</a></p>
+
+  <script>
+    // After a redirect (e.g. 3D Secure), Checkout.com adds cko-payment-id to the URL.
+    // We confirm the result with our server rather than trusting the URL.
+    const params = new URLSearchParams(window.location.search);
+    const paymentId = params.get('cko-payment-id');
+    const orderId = params.get('order');
+    const el = document.getElementById('result');
+
+    if (!paymentId) {
+      el.textContent = 'No payment ID found.';
+    } else {
+      fetch(`/payments/${paymentId}`)
+        .then(r => r.json())
+        .then(result => {
+          el.textContent = result.approved
+            ? `Payment approved. Order ${orderId} is Paid.`
+            : `Payment not approved (${result.status}). Order ${orderId} is Not paid.`;
+        });
+    }
+  </script>
+</body>
+</html>

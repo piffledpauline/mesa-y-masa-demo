@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Mesa y Masa: Order system</title>
+  <style>
+    body { font-family: system-ui, sans-serif; max-width: 980px; margin: 40px auto; padding: 0 16px; color: #222; }
+    nav { font-size: 14px; margin-bottom: 16px; }
+    .cards { display: flex; gap: 12px; flex-wrap: wrap; margin: 16px 0; }
+    .card { border: 1px solid #ddd; border-radius: 8px; padding: 12px 16px; min-width: 140px; }
+    .card .label { font-size: 12px; color: #666; }
+    .card .value { font-size: 24px; font-weight: 600; }
+    table { width: 100%; border-collapse: collapse; font-size: 14px; }
+    th, td { text-align: left; padding: 8px; border-bottom: 1px solid #eee; }
+    th { font-size: 12px; color: #666; }
+    .Paid { color: #0a7d32; font-weight: 600; }
+    .Not.paid, .Not { color: #b42318; font-weight: 600; }
+    .Refunded, .Refund { color: #5b4ab8; font-weight: 600; }
+    button { font-size: 13px; padding: 4px 10px; cursor: pointer; }
+    .muted { color: #888; }
+    h2 { font-size: 16px; margin-top: 28px; }
+  </style>
+</head>
+<body>
+  <h1>Mesa y Masa: Order system</h1>
+  <nav><a href="/">Checkout</a> · <a href="/orders.html">Order system</a> · <button id="refresh">Refresh</button></nav>
+  <p class="muted">Stands in for Mesa y Masa's in-house order management. Each order's status comes from the payment status Checkout.com reports.</p>
+
+  <div class="cards">
+    <div class="card"><div class="label">Payment attempts</div><div class="value" id="attempted">-</div></div>
+    <div class="card"><div class="label">Approved</div><div class="value" id="approved">-</div></div>
+    <div class="card"><div class="label">Declined</div><div class="value" id="declined">-</div></div>
+    <div class="card"><div class="label">Acceptance rate</div><div class="value" id="rate">-</div></div>
+  </div>
+
+  <h2>Orders</h2>
+  <table>
+    <thead>
+      <tr><th>Order</th><th>Market</th><th>Amount</th><th>Order status</th><th>Checkout.com status</th><th>Decline reason</th><th></th></tr>
+    </thead>
+    <tbody id="orders"></tbody>
+  </table>
+
+  <h2>By market</h2>
+  <table>
+    <thead><tr><th>Market</th><th>Attempts</th><th>Approved</th><th>Declined</th><th>Acceptance rate</th></tr></thead>
+    <tbody id="markets"></tbody>
+  </table>
+
+  <h2>Decline reasons</h2>
+  <table>
+    <thead><tr><th>Response code</th><th>Count</th></tr></thead>
+    <tbody id="reasons"></tbody>
+  </table>
+
+  <script>
+    const fmt = (amount, currency) => `${currency} ${(amount / 100).toFixed(2)}`;
+
+    async function load() {
+      document.getElementById('orders').innerHTML = '<tr><td colspan="7" class="muted">Syncing with Checkout.com...</td></tr>';
+      const { orders, summary } = await fetch('/api/orders').then(r => r.json());
+
+      document.getElementById('attempted').textContent = summary.attempted;
+      document.getElementById('approved').textContent = summary.approved;
+      document.getElementById('declined').textContent = summary.declined;
+      document.getElementById('rate').textContent = summary.acceptanceRate === null ? '-' : `${summary.acceptanceRate}%`;
+
+      document.getElementById('orders').innerHTML = orders.length
+        ? orders.map(o => `
+          <tr>
+            <td>${o.orderId}</td>
+            <td>${o.country || ''}</td>
+            <td>${fmt(o.amount, o.currency)}</td>
+            <td class="${o.status}">${o.status}</td>
+            <td class="muted">${o.paymentStatus || ''}</td>
+            <td>${o.responseCode ? `${o.responseCode} ${o.responseSummary || ''}` : ''}</td>
+            <td>${o.status === 'Paid' ? `<button data-order="${o.orderId}">Refund</button>` : ''}</td>
+          </tr>`).join('')
+        : '<tr><td colspan="7" class="muted">No orders yet.</td></tr>';
+
+      const names = { ES: 'Spain', PT: 'Portugal', FR: 'France' };
+      const markets = Object.entries(summary.byCountry);
+      document.getElementById('markets').innerHTML = markets.length
+        ? markets.map(([code, m]) => {
+            const total = m.approved + m.declined;
+            const rate = total ? `${Math.round((m.approved / total) * 1000) / 10}%` : '-';
+            return `<tr><td>${names[code] || code || 'Unknown'}</td><td>${total}</td><td>${m.approved}</td><td>${m.declined}</td><td>${rate}</td></tr>`;
+          }).join('')
+        : '<tr><td colspan="5" class="muted">No payments yet.</td></tr>';
+
+      const reasons = Object.entries(summary.declineReasons);
+      document.getElementById('reasons').innerHTML = reasons.length
+        ? reasons.map(([reason, count]) => `<tr><td>${reason}</td><td>${count}</td></tr>`).join('')
+        : '<tr><td colspan="2" class="muted">No declines yet.</td></tr>';
+    }
+
+    document.getElementById('orders').addEventListener('click', async (e) => {
+      const orderId = e.target.dataset.order;
+      if (!orderId) return;
+      e.target.disabled = true;
+      e.target.textContent = 'Refunding...';
+      const res = await fetch(`/api/orders/${orderId}/refund`, { method: 'POST' });
+      if (!res.ok) alert('Refund failed. See the server terminal.');
+      setTimeout(load, 1500); // give Checkout.com a moment, then sync
+    });
+
+    document.getElementById('refresh').addEventListener('click', load);
+    load();
+  </script>
+</body>
+</html>
