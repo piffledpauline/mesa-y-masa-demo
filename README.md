@@ -22,7 +22,7 @@ Any future expiry and any 3-digit CVV. Choose Spain, Portugal or France at check
 ## Production notes (not built here)
 
 - **Webhooks** instead of polling: Checkout.com notifies the order system of approvals, declines, captures and refunds as they happen.
-- **Idempotency keys** on payment and refund requests, so retries never double-charge or double-refund.
+- **Duplicate protection**: each payment and refund request carries a unique ID, so if a request is retried after a timeout, the customer is never charged or refunded twice.
 - **Capture timing**: capture on shipment rather than at checkout, if Mesa y Masa prefers.
 - **Local payment methods** (MB WAY, Multibanco, Cartes Bancaires): enabled per market through Flow once activated on the account.
 
